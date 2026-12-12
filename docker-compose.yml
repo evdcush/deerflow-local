@@ -72,6 +72,14 @@ services:
       start_period: 30s
     networks:
       - deer-flow
+    deploy:
+      resources:
+        reservations:
+          devices:
+              #device_ids: ['1']
+            - driver: nvidia
+              device_ids: ['0', '1']
+              capabilities: [gpu]
 
   frontend:
     image: ghcr.io/bytedance/deer-flow-frontend:v2.2.0
@@ -102,6 +110,34 @@ services:
         condition: service_healthy
     networks:
       - deer-flow
+      - ai-backend
+      #- ext-shared
+
+  # Optional: deep research as one MCP tool (deep_research) for other
+  # services, at http://deer-flow-mcp:8000/mcp on ai-backend. Off unless
+  # started with:  COMPOSE_PROFILES=mcp docker compose up -d
+  # Clients send Authorization: Bearer <DEERFLOW_API_KEY>.
+  mcp:
+    profiles: [mcp]
+    build: ./mcp
+    image: local/deer-flow-mcp:latest
+    container_name: deer-flow-mcp
+    restart: unless-stopped
+    environment:
+      DEERFLOW_API_KEY: ${DEERFLOW_API_KEY:-}
+      DEERFLOW_URL: http://deer-flow-nginx:2026
+      DEERFLOW_MCP_ALLOWED_HOSTS: ${DEERFLOW_MCP_ALLOWED_HOSTS:-deer-flow-mcp:8000,localhost:*,127.0.0.1:*}
+    depends_on:
+      - nginx
+    ports:
+      - "127.0.0.1:${DEER_FLOW_MCP_PORT:-2027}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    networks:
       - ai-backend
 
 networks:

@@ -23,6 +23,7 @@ Nothing proprietary is required: no hosted model, search API or tracing.
 | `config.yaml` | DeerFlow config (schema 63): model, tools, sandbox |
 | `extensions_config.json` | MCP servers / skill toggles (written by the UI) |
 | `custom_tools/search_gateway.py` | `web_search` / `web_fetch` tools |
+| `mcp/` | optional MCP server: `deep_research` for other services |
 | `skills/public/` | upstream v2.2.0 skills (not in the image) |
 | `skills/custom/` | your own skills (git-ignored) |
 | `data/` | state: SQLite, threads, memory (git-ignored) |
@@ -83,6 +84,33 @@ another model, add an entry under `models:` in `config.yaml`.
 
 Gateway errors come back to the model as `Error: ...` text. Limits
 (`max_results`, `max_chars`, `timeout`) are set per tool in `config.yaml`.
+
+## MCP server (optional)
+
+Deep research as one MCP tool for other services (agents, Open WebUI),
+Streamable HTTP at `http://deer-flow-mcp:8000/mcp` on `ai-backend`
+(host: `http://127.0.0.1:2027/mcp`, `DEER_FLOW_MCP_PORT`). Off unless
+started with the `mcp` profile:
+
+```bash
+COMPOSE_PROFILES=mcp docker compose up -d --build
+```
+
+It needs `DEERFLOW_API_KEY` (above). Clients send the same value as
+`Authorization: Bearer <DEERFLOW_API_KEY>`. The server calls DeerFlow's
+API through nginx in the user space `mcp`.
+
+- `deep_research(question, mode="pro")`: starts a run, waits for it to
+  finish and returns the final answer, followed by every Markdown or
+  text file the run presented (its report), each under `## <path>`.
+  `mode`: `flash` (one pass, no thinking), `thinking`, `pro` (plans
+  first), `ultra` (plans, with subagents). A failed run or a wrong key
+  is a tool error; a client that disconnects cancels the run.
+
+Runs take minutes: set the client's tool-call timeout to an hour or
+more. Other hostnames for the Host-header check go in
+`DEERFLOW_MCP_ALLOWED_HOSTS` (default
+`deer-flow-mcp:8000,localhost:*,127.0.0.1:*`).
 
 ## Upgrading from v2.1.0
 
@@ -145,7 +173,8 @@ Then ask in the UI: "Search the web for the latest DeerFlow release and
 summarise its release notes." It should call `web_search` then
 `web_fetch`.
 
-Tool tests (stub gateway, needs `httpx`):
+Tool and MCP server tests (stub gateway and API; need `httpx` and
+`mcp`):
 
 ```bash
 python -m unittest discover -s tests
